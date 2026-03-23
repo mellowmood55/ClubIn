@@ -1,7 +1,21 @@
 "use client";
 
 import Link from 'next/link';
-import { CalendarDays, Crown, KeyRound, MapPin, PlusCircle, Star, Trash2 } from 'lucide-react';
+import {
+  CalendarDays,
+  Code2,
+  Crown,
+  FileText,
+  FolderOpen,
+  KeyRound,
+  Link2,
+  MapPin,
+  Megaphone,
+  PlusCircle,
+  Presentation,
+  Star,
+  Trash2,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -10,6 +24,8 @@ import { EventForm } from '@/components/event-form';
 import { RequestVerificationButton } from '@/components/events/EventCard';
 import { AttendanceSection } from '@/components/attendance-section';
 import { AttendanceHistory } from '@/components/attendance-history';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Dialog,
   DialogContent,
@@ -88,6 +104,33 @@ type LeaderboardResponse = {
   leaderboard: LeaderboardMember[];
 };
 
+type ClubAnnouncement = {
+  id: string;
+  title: string;
+  content: string;
+  createdAt: string;
+  authorId: string;
+  clubId: string;
+  author: {
+    id: string;
+    fullName: string | null;
+  };
+};
+
+type ClubResource = {
+  id: string;
+  title: string;
+  url: string;
+  category: string;
+  eventId: string | null;
+  clubId: string;
+  createdAt: string;
+  event: {
+    id: string;
+    title: string;
+  } | null;
+};
+
 const ROLE_BADGE_STYLES: Record<ClubRoleValue, string> = {
   CHAIRPERSON: 'border-amber-300/60 bg-amber-400/20 text-amber-200',
   VICE_CHAIR: 'border-violet-300/60 bg-violet-400/20 text-violet-200',
@@ -115,7 +158,7 @@ export default function ClubDetailsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'events' | 'attendance' | 'leaderboard'>('events');
+  const [activeTab, setActiveTab] = useState<'events' | 'attendance' | 'leaderboard' | 'resources'>('events');
   const [membershipStatus, setMembershipStatus] = useState<MembershipStatus | null>(null);
   const [membershipRole, setMembershipRole] = useState<ClubRoleValue | null>(null);
   const [checkinCodes, setCheckinCodes] = useState<Record<string, string>>({});
@@ -128,6 +171,19 @@ export default function ClubDetailsPage() {
   const [submittingFeedbackEventId, setSubmittingFeedbackEventId] = useState<string | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardMember[]>([]);
   const [isLoadingLeaderboard, setIsLoadingLeaderboard] = useState(false);
+  const [announcements, setAnnouncements] = useState<ClubAnnouncement[]>([]);
+  const [isLoadingAnnouncements, setIsLoadingAnnouncements] = useState(false);
+  const [isAnnouncementModalOpen, setIsAnnouncementModalOpen] = useState(false);
+  const [isPostingAnnouncement, setIsPostingAnnouncement] = useState(false);
+  const [announcementTitle, setAnnouncementTitle] = useState('');
+  const [announcementMessage, setAnnouncementMessage] = useState('');
+  const [resources, setResources] = useState<ClubResource[]>([]);
+  const [isLoadingResources, setIsLoadingResources] = useState(false);
+  const [isResourceModalOpen, setIsResourceModalOpen] = useState(false);
+  const [isCreatingResource, setIsCreatingResource] = useState(false);
+  const [resourceTitle, setResourceTitle] = useState('');
+  const [resourceUrl, setResourceUrl] = useState('');
+  const [resourceCategory, setResourceCategory] = useState('Slides');
 
   const loadClub = async () => {
     try {
@@ -164,6 +220,54 @@ export default function ClubDetailsPage() {
     }
   };
 
+  const loadAnnouncements = async () => {
+    if (!id) return;
+
+    setIsLoadingAnnouncements(true);
+    try {
+      const res = await fetch(`${API_URL}/api/clubs/${id}/announcements`);
+      if (!res.ok) {
+        throw new Error('Failed to load announcements');
+      }
+
+      const payload = (await res.json()) as ClubAnnouncement[];
+      setAnnouncements(payload);
+    } catch (error) {
+      console.error('Announcement load failed:', error);
+      setAnnouncements([]);
+    } finally {
+      setIsLoadingAnnouncements(false);
+    }
+  };
+
+  const loadResources = async (token: string | null) => {
+    if (!id || !token) {
+      setResources([]);
+      return;
+    }
+
+    setIsLoadingResources(true);
+    try {
+      const res = await fetch(`${API_URL}/api/clubs/${id}/resources`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!res.ok) {
+        throw new Error('Failed to load resources');
+      }
+
+      const payload = (await res.json()) as ClubResource[];
+      setResources(payload);
+    } catch (error) {
+      console.error('Resource load failed:', error);
+      setResources([]);
+    } finally {
+      setIsLoadingResources(false);
+    }
+  };
+
   useEffect(() => {
     if (activeTab === 'leaderboard') {
       void loadLeaderboard();
@@ -187,6 +291,8 @@ export default function ClubDetailsPage() {
 
     if (id) {
       void loadClub();
+      void loadAnnouncements();
+      void loadResources(token);
 
       if (token) {
         void (async () => {
@@ -252,6 +358,107 @@ export default function ClubDetailsPage() {
       }
     }
   }, [id]);
+
+  const handleCreateResource = async () => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('clubin.accessToken') : null;
+    if (!token) {
+      setToastMessage('You must be logged in to add resources');
+      setTimeout(() => setToastMessage(null), 2200);
+      return;
+    }
+
+    const trimmedTitle = resourceTitle.trim();
+    const trimmedUrl = resourceUrl.trim();
+    if (!trimmedTitle || !trimmedUrl || !resourceCategory.trim()) {
+      setToastMessage('Title, URL and category are required');
+      setTimeout(() => setToastMessage(null), 2200);
+      return;
+    }
+
+    setIsCreatingResource(true);
+    try {
+      const res = await fetch(`${API_URL}/api/clubs/${id}/resources`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          title: trimmedTitle,
+          url: trimmedUrl,
+          category: resourceCategory,
+        }),
+      });
+
+      const payload = (await res.json().catch(() => null)) as { message?: string } | null;
+      if (!res.ok) {
+        throw new Error(payload?.message || 'Failed to add resource');
+      }
+
+      setResourceTitle('');
+      setResourceUrl('');
+      setResourceCategory('Slides');
+      setIsResourceModalOpen(false);
+      await loadResources(token);
+      setToastMessage('Resource added to vault');
+      setTimeout(() => setToastMessage(null), 2200);
+    } catch (createError) {
+      setToastMessage(createError instanceof Error ? createError.message : 'Failed to add resource');
+      setTimeout(() => setToastMessage(null), 2200);
+    } finally {
+      setIsCreatingResource(false);
+    }
+  };
+
+  const handlePostAnnouncement = async () => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('clubin.accessToken') : null;
+    if (!token) {
+      setToastMessage('You must be logged in to post updates');
+      setTimeout(() => setToastMessage(null), 2200);
+      return;
+    }
+
+    const trimmedTitle = announcementTitle.trim();
+    const trimmedMessage = announcementMessage.trim();
+
+    if (!trimmedTitle || !trimmedMessage) {
+      setToastMessage('Title and message are required');
+      setTimeout(() => setToastMessage(null), 2200);
+      return;
+    }
+
+    setIsPostingAnnouncement(true);
+    try {
+      const res = await fetch(`${API_URL}/api/clubs/${id}/announcements`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          title: trimmedTitle,
+          content: trimmedMessage,
+        }),
+      });
+
+      const payload = (await res.json().catch(() => null)) as { message?: string } | null;
+      if (!res.ok) {
+        throw new Error(payload?.message || 'Failed to post update');
+      }
+
+      setAnnouncementTitle('');
+      setAnnouncementMessage('');
+      setIsAnnouncementModalOpen(false);
+      await loadAnnouncements();
+      setToastMessage('Announcement posted successfully');
+      setTimeout(() => setToastMessage(null), 2200);
+    } catch (postError) {
+      setToastMessage(postError instanceof Error ? postError.message : 'Failed to post update');
+      setTimeout(() => setToastMessage(null), 2200);
+    } finally {
+      setIsPostingAnnouncement(false);
+    }
+  };
 
   const handleBooking = async (eventId: string, price: number | string) => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('clubin.accessToken') : null;
@@ -555,6 +762,35 @@ export default function ClubDetailsPage() {
 
   const canCreateEvents = currentUserRole === 'PATRON' || currentUserRole === 'ADMIN';
   const canManageEvents = currentUserRole === 'PATRON' || currentUserRole === 'ADMIN';
+  const canPostAnnouncements =
+    currentUserRole === 'ADMIN' ||
+    (membershipStatus === 'ACCEPTED' && (membershipRole === 'SECRETARY' || membershipRole === 'CHAIRPERSON'));
+  const canAddResources =
+    currentUserRole === 'ADMIN' ||
+    (membershipStatus === 'ACCEPTED' &&
+      (membershipRole === 'CHAIRPERSON' ||
+        membershipRole === 'VICE_CHAIR' ||
+        membershipRole === 'SECRETARY' ||
+        membershipRole === 'TREASURER'));
+
+  const getResourceIcon = (category: string, url: string) => {
+    const normalizedCategory = category.toLowerCase();
+    const normalizedUrl = url.toLowerCase();
+
+    if (normalizedCategory.includes('code') || normalizedUrl.includes('github')) {
+      return <Code2 size={16} className="text-[#C5A028]" />;
+    }
+
+    if (normalizedCategory.includes('slide') || normalizedCategory.includes('deck')) {
+      return <Presentation size={16} className="text-[#C5A028]" />;
+    }
+
+    if (normalizedCategory.includes('document') || normalizedCategory.includes('doc') || normalizedUrl.includes('.pdf')) {
+      return <FileText size={16} className="text-[#C5A028]" />;
+    }
+
+    return <FolderOpen size={16} className="text-[#C5A028]" />;
+  };
 
   return (
     <section className="space-y-8">
@@ -604,6 +840,92 @@ export default function ClubDetailsPage() {
         </div>
       </div>
 
+      <div className="rounded-2xl border border-[#C5A028]/30 bg-[#1B2238] p-6 shadow-glow backdrop-blur-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-xl font-semibold text-white">
+            <Megaphone size={18} className="text-[#C5A028]" />
+            Latest Announcements
+          </h2>
+
+          {canPostAnnouncements ? (
+            <Dialog open={isAnnouncementModalOpen} onOpenChange={setIsAnnouncementModalOpen}>
+              <DialogTrigger asChild>
+                <Button className="bg-[#C5A028] text-[#1B2238] hover:bg-[#C5A028]/90">Post Update</Button>
+              </DialogTrigger>
+              <DialogContent className="border-[#C5A028]/30 bg-[#1B2238] text-white">
+                <DialogHeader>
+                  <DialogTitle className="text-white">Post Club Update</DialogTitle>
+                  <DialogDescription className="text-white/70">
+                    Share a quick update with all members of {club.name}.
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <label className="text-sm text-white/80">Title</label>
+                    <Input
+                      value={announcementTitle}
+                      onChange={(event) => setAnnouncementTitle(event.target.value)}
+                      placeholder="e.g. Weekly briefing"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-sm text-white/80">Message</label>
+                    <Textarea
+                      value={announcementMessage}
+                      onChange={(event) => setAnnouncementMessage(event.target.value)}
+                      placeholder="Write your announcement..."
+                    />
+                  </div>
+
+                  <Button
+                    type="button"
+                    disabled={isPostingAnnouncement}
+                    className="w-full bg-[#C5A028] text-[#1B2238] hover:bg-[#C5A028]/90"
+                    onClick={() => {
+                      void handlePostAnnouncement();
+                    }}
+                  >
+                    {isPostingAnnouncement ? 'Posting...' : 'Publish Update'}
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+          ) : null}
+        </div>
+
+        {isLoadingAnnouncements ? (
+          <p className="mt-3 text-sm text-white/70">Loading announcements...</p>
+        ) : announcements.length === 0 ? (
+          <p className="mt-3 text-sm text-white/70">No announcements posted yet.</p>
+        ) : (
+          <div className="mt-4 space-y-3">
+            {announcements.map((announcement) => {
+              const isNew = Date.now() - new Date(announcement.createdAt).getTime() <= 24 * 60 * 60 * 1000;
+              return (
+                <article
+                  key={announcement.id}
+                  className="rounded-xl border border-white/10 bg-white/[0.03] p-4"
+                >
+                  <div className="mb-2 flex items-start justify-between gap-3">
+                    <h3 className="text-base font-semibold text-white">{announcement.title}</h3>
+                    {isNew ? (
+                      <Badge className="border-[#C5A028]/60 bg-[#C5A028] text-[#1B2238]">New</Badge>
+                    ) : null}
+                  </div>
+                  <p className="text-sm text-white/80">{announcement.content}</p>
+                  <p className="mt-2 text-xs text-white/55">
+                    {announcement.author?.fullName?.trim() || 'Club Leadership'} ·{' '}
+                    {new Date(announcement.createdAt).toLocaleString()}
+                  </p>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-sm">
         <h2 className="text-lg font-semibold text-white">Membership Status</h2>
         {!membershipStatus ? (
@@ -648,6 +970,13 @@ export default function ClubDetailsPage() {
               <Crown size={16} />
               {club.leaderboardLabel || 'Top Participants'}
             </button>
+            <button
+              type="button"
+              className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${activeTab === 'resources' ? 'bg-accent text-primary' : 'text-white/80 hover:bg-white/10'}`}
+              onClick={() => setActiveTab('resources')}
+            >
+              Resource Vault
+            </button>
           </div>
         </div>
 
@@ -691,6 +1020,122 @@ export default function ClubDetailsPage() {
                       <p className="text-xs text-white/50">{club.pointsTerm || 'Points'}</p>
                     </div>
                   </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        {activeTab === 'resources' ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#C5A028]/30 bg-[#1B2238] p-4">
+              <h3 className="text-lg font-semibold text-white">Resource Vault</h3>
+              {canAddResources ? (
+                <Dialog open={isResourceModalOpen} onOpenChange={setIsResourceModalOpen}>
+                  <DialogTrigger asChild>
+                    <Button className="bg-[#C5A028] text-[#1B2238] hover:bg-[#C5A028]/90">
+                      Add Resource
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="border-[#C5A028]/30 bg-[#1B2238] text-white">
+                    <DialogHeader>
+                      <DialogTitle className="text-white">Add Vault Resource</DialogTitle>
+                      <DialogDescription className="text-white/70">
+                        Add a useful link for {club.name} members.
+                      </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-3">
+                      <div className="space-y-1">
+                        <label className="text-sm text-white/80">Title</label>
+                        <Input
+                          value={resourceTitle}
+                          onChange={(event) => setResourceTitle(event.target.value)}
+                          placeholder="e.g. Week 2 workshop slides"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-sm text-white/80">URL</label>
+                        <Input
+                          value={resourceUrl}
+                          onChange={(event) => setResourceUrl(event.target.value)}
+                          placeholder="https://drive.google.com/..."
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-sm text-white/80">Category</label>
+                        <select
+                          value={resourceCategory}
+                          onChange={(event) => setResourceCategory(event.target.value)}
+                          className="h-11 w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm text-white"
+                        >
+                          <option className="bg-[#1B2238] text-white" value="Slides">Slides</option>
+                          <option className="bg-[#1B2238] text-white" value="Code">Code</option>
+                          <option className="bg-[#1B2238] text-white" value="Document">Document</option>
+                          <option className="bg-[#1B2238] text-white" value="Other">Other</option>
+                        </select>
+                      </div>
+
+                      <Button
+                        type="button"
+                        disabled={isCreatingResource}
+                        className="w-full bg-[#C5A028] text-[#1B2238] hover:bg-[#C5A028]/90"
+                        onClick={() => {
+                          void handleCreateResource();
+                        }}
+                      >
+                        {isCreatingResource ? 'Adding...' : 'Add To Vault'}
+                      </Button>
+                    </div>
+                  </DialogContent>
+                </Dialog>
+              ) : null}
+            </div>
+
+            {!accessToken ? (
+              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-white/70">
+                Log in and join this club to access the Resource Vault.
+              </div>
+            ) : isLoadingResources ? (
+              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-white/70">
+                Loading vault resources...
+              </div>
+            ) : resources.length === 0 ? (
+              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-white/70">
+                No resources in the vault yet.
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {resources.map((resource) => (
+                  <article
+                    key={resource.id}
+                    className="rounded-xl border border-[#C5A028]/20 bg-[#1B2238] p-4"
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-2 rounded-full border border-[#C5A028]/40 bg-[#C5A028]/10 px-2 py-0.5 text-xs font-semibold text-[#C5A028]">
+                        {getResourceIcon(resource.category, resource.url)}
+                        <span>{resource.category}</span>
+                      </div>
+                    </div>
+
+                    <h4 className="text-sm font-semibold text-white">{resource.title}</h4>
+
+                    {resource.event ? (
+                      <p className="mt-1 text-xs text-white/55">Linked event: {resource.event.title}</p>
+                    ) : null}
+
+                    <a
+                      href={resource.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-[#C5A028] hover:text-[#C5A028]/80"
+                    >
+                      Open Resource
+                      <Link2 size={14} />
+                    </a>
+                  </article>
                 ))}
               </div>
             )}

@@ -1,8 +1,10 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ClubMemberRole, MembershipStatus, PaymentStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { CreateClubDto } from './dto/create-club.dto';
 import { CreateExpenseDto } from './dto/create-expense.dto';
+import { CreateResourceDto } from './dto/create-resource.dto';
 import { UpdateClubBrandingDto } from './dto/update-club-branding.dto';
 
 @Injectable()
@@ -82,6 +84,63 @@ export class ClubsService {
     }
 
     throw new ForbiddenException('Only club leadership can view feedback insights');
+  }
+
+  private assertAnnouncementAccess(context: {
+    isAdmin: boolean;
+    membership: { status: MembershipStatus; clubRole: ClubMemberRole } | null;
+  }) {
+    if (context.isAdmin) {
+      return;
+    }
+
+    const memberRole = context.membership?.clubRole;
+    const isAccepted = context.membership?.status === MembershipStatus.ACCEPTED;
+    if (isAccepted && (memberRole === 'SECRETARY' || memberRole === 'CHAIRPERSON')) {
+      return;
+    }
+
+    throw new ForbiddenException('Only secretaries and chairpersons can post announcements');
+  }
+
+  private assertResourceCreateAccess(context: {
+    isAdmin: boolean;
+    membership: { status: MembershipStatus; clubRole: ClubMemberRole } | null;
+  }) {
+    if (context.isAdmin) {
+      return;
+    }
+
+    const memberRole = context.membership?.clubRole;
+    const isAccepted = context.membership?.status === MembershipStatus.ACCEPTED;
+    if (
+      isAccepted &&
+      (memberRole === 'CHAIRPERSON' ||
+        memberRole === 'VICE_CHAIR' ||
+        memberRole === 'SECRETARY' ||
+        memberRole === 'TREASURER')
+    ) {
+      return;
+    }
+
+    throw new ForbiddenException('Only club leadership can add resources');
+  }
+
+  private assertClubMemberAccess(context: {
+    isOwner: boolean;
+    isAdmin: boolean;
+    isPatron: boolean;
+    membership: { status: MembershipStatus; clubRole: ClubMemberRole } | null;
+  }) {
+    if (context.isOwner || context.isAdmin || context.isPatron) {
+      return;
+    }
+
+    if (context.membership?.status === MembershipStatus.ACCEPTED) {
+      return;
+    }
+
+    throw new ForbiddenException('Only club members can access resources');
   }
 
   private slugify(value: string) {
@@ -274,6 +333,144 @@ export class ClubsService {
         treasurerRoleDescription: true,
         createdAt: true,
         createdById: true,
+      },
+    });
+  }
+
+  async createAnnouncement(
+    user: { id: string; role?: string },
+    clubId: string,
+    dto: CreateAnnouncementDto,
+  ) {
+    const context = await this.getClubAccessContext(user, clubId);
+    this.assertAnnouncementAccess(context);
+
+    return this.prisma.announcement.create({
+      data: {
+        clubId,
+        authorId: user.id,
+        title: dto.title.trim(),
+        content: dto.content.trim(),
+      },
+      select: {
+        id: true,
+        title: true,
+        content: true,
+        createdAt: true,
+        clubId: true,
+        authorId: true,
+        author: {
+          select: {
+            id: true,
+            fullName: true,
+          },
+        },
+      },
+    });
+  }
+
+  async getClubAnnouncements(clubId: string) {
+    const club = await this.prisma.club.findUnique({
+      where: { id: clubId },
+      select: { id: true },
+    });
+
+    if (!club) {
+      throw new NotFoundException('Club not found');
+    }
+
+    return this.prisma.announcement.findMany({
+      where: { clubId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        title: true,
+        content: true,
+        createdAt: true,
+        clubId: true,
+        authorId: true,
+        author: {
+          select: {
+            id: true,
+            fullName: true,
+          },
+        },
+      },
+    });
+  }
+
+  async createResource(
+    user: { id: string; role?: string },
+    clubId: string,
+    dto: CreateResourceDto,
+  ) {
+    const context = await this.getClubAccessContext(user, clubId);
+    this.assertResourceCreateAccess(context);
+
+    if (dto.eventId) {
+      const event = await this.prisma.event.findFirst({
+        where: {
+          id: dto.eventId,
+          clubId,
+          deletedAt: null,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      if (!event) {
+        throw new NotFoundException('Event not found for this club');
+      }
+    }
+
+    return this.prisma.resource.create({
+      data: {
+        title: dto.title.trim(),
+        url: dto.url.trim(),
+        category: dto.category.trim(),
+        eventId: dto.eventId ?? null,
+        clubId,
+      },
+      select: {
+        id: true,
+        title: true,
+        url: true,
+        category: true,
+        eventId: true,
+        clubId: true,
+        createdAt: true,
+        event: {
+          select: {
+            id: true,
+            title: true,
+          },
+        },
+      },
+    });
+  }
+
+  async getClubResources(user: { id: string; role?: string }, clubId: string) {
+    const context = await this.getClubAccessContext(user, clubId);
+    this.assertClubMemberAccess(context);
+
+    return this.prisma.resource.findMany({
+      where: { clubId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        title: true,
+        url: true,
+        category: true,
+        eventId: true,
+        clubId: true,
+        createdAt: true,
+        event: {
+          select: {
+            id: true,
+            title: true,
+          },
+        },
       },
     });
   }

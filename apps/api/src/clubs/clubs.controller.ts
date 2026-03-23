@@ -6,8 +6,10 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { MemberRoleGuard, RequiresMemberRole } from '../common/guards/member-role.guard';
 import { ClubsService } from './clubs.service';
+import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { CreateClubDto } from './dto/create-club.dto';
 import { CreateExpenseDto } from './dto/create-expense.dto';
+import { CreateResourceDto } from './dto/create-resource.dto';
 import { UpdateClubBrandingDto } from './dto/update-club-branding.dto';
 
 @Controller(['clubs', 'api/clubs'])
@@ -86,6 +88,42 @@ export class ClubsController {
   @Get(':id/leaderboard')
   getLeaderboard(@Param('id') clubId: string) {
     return this.clubsService.getClubLeaderboard(clubId);
+  }
+
+  @Post(':id/announcements')
+  @UseGuards(JwtAuthGuard, MemberRoleGuard)
+  @RequiresMemberRole('SECRETARY', 'CHAIRPERSON')
+  createAnnouncement(
+    @Req() req: { user: { id: string; role?: string } },
+    @Param('id') clubId: string,
+    @Body() dto: CreateAnnouncementDto,
+  ) {
+    return this.clubsService.createAnnouncement(req.user, clubId, dto);
+  }
+
+  @Get(':id/announcements')
+  getAnnouncements(@Param('id') clubId: string) {
+    return this.clubsService.getClubAnnouncements(clubId);
+  }
+
+  @Post(':id/resources')
+  @UseGuards(JwtAuthGuard, MemberRoleGuard)
+  @RequiresMemberRole('CHAIRPERSON', 'VICE_CHAIR', 'SECRETARY', 'TREASURER')
+  createResource(
+    @Req() req: { user: { id: string; role?: string } },
+    @Param('id') clubId: string,
+    @Body() dto: CreateResourceDto,
+  ) {
+    return this.clubsService.createResource(req.user, clubId, dto);
+  }
+
+  @Get(':id/resources')
+  @UseGuards(JwtAuthGuard)
+  getResources(
+    @Req() req: { user: { id: string; role?: string } },
+    @Param('id') clubId: string,
+  ) {
+    return this.clubsService.getClubResources(req.user, clubId);
   }
 
   @Patch(':id/finance/verify/:rsvpId')
