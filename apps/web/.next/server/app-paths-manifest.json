@@ -1,5 +1,17 @@
 {
+  "/_not-found/page": "app/_not-found/page.js",
+  "/admin/page": "app/admin/page.js",
+  "/clubs/[id]/manage/financials/page": "app/clubs/[id]/manage/financials/page.js",
+  "/clubs/[id]/manage/members/page": "app/clubs/[id]/manage/members/page.js",
   "/clubs/[id]/manage/page": "app/clubs/[id]/manage/page.js",
+  "/clubs/[id]/manage/trash/page": "app/clubs/[id]/manage/trash/page.js",
+  "/clubs/[id]/manage/scanner/page": "app/clubs/[id]/manage/scanner/page.js",
   "/clubs/[id]/page": "app/clubs/[id]/page.js",
-  "/page": "app/page.js"
+  "/clubs/[id]/manage/treasury/page": "app/clubs/[id]/manage/treasury/page.js",
+  "/login/page": "app/login/page.js",
+  "/clubs/create/page": "app/clubs/create/page.js",
+  "/dashboard/attendance/page": "app/dashboard/attendance/page.js",
+  "/page": "app/page.js",
+  "/manage/scanner/page": "app/manage/scanner/page.js",
+  "/signup/page": "app/signup/page.js"
 }

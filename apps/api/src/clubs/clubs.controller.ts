@@ -90,6 +90,21 @@ export class ClubsController {
     return this.clubsService.getClubLeaderboard(clubId);
   }
 
+  @Get('user/notifications')
+  @UseGuards(JwtAuthGuard)
+  getMyNotifications(@Req() req: { user: { id: string } }) {
+    return this.clubsService.getMyNotifications(req.user.id);
+  }
+
+  @Patch('user/notifications/:id/read')
+  @UseGuards(JwtAuthGuard)
+  markNotificationAsRead(
+    @Req() req: { user: { id: string } },
+    @Param('id') notificationId: string,
+  ) {
+    return this.clubsService.markNotificationAsRead(req.user.id, notificationId);
+  }
+
   @Post(':id/announcements')
   @UseGuards(JwtAuthGuard, MemberRoleGuard)
   @RequiresMemberRole('SECRETARY', 'CHAIRPERSON')

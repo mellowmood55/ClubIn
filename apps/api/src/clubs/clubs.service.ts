@@ -345,7 +345,7 @@ export class ClubsService {
     const context = await this.getClubAccessContext(user, clubId);
     this.assertAnnouncementAccess(context);
 
-    return this.prisma.announcement.create({
+    const announcement = await this.prisma.announcement.create({
       data: {
         clubId,
         authorId: user.id,
@@ -367,6 +367,11 @@ export class ClubsService {
         },
       },
     });
+
+    // Create notifications for all club members
+    await this.createClubNotification(clubId, `New announcement: "${dto.title.trim()}"`, 'ANNOUNCEMENT');
+
+    return announcement;
   }
 
   async getClubAnnouncements(clubId: string) {
@@ -424,7 +429,7 @@ export class ClubsService {
       }
     }
 
-    return this.prisma.resource.create({
+    const resource = await this.prisma.resource.create({
       data: {
         title: dto.title.trim(),
         url: dto.url.trim(),
@@ -448,6 +453,11 @@ export class ClubsService {
         },
       },
     });
+
+    // Create notifications for all club members
+    await this.createClubNotification(clubId, `New resource: "${dto.title.trim()}"`, 'RESOURCE');
+
+    return resource;
   }
 
   async getClubResources(user: { id: string; role?: string }, clubId: string) {
@@ -471,6 +481,97 @@ export class ClubsService {
             title: true,
           },
         },
+      },
+    });
+  }
+
+  private async createClubNotification(
+    clubId: string,
+    message: string,
+    type: string,
+  ) {
+    // Get all active members of the club
+    const members = await this.prisma.membership.findMany({
+      where: {
+        clubId,
+        status: MembershipStatus.ACCEPTED,
+      },
+      select: {
+        userId: true,
+      },
+    });
+
+    if (members.length === 0) {
+      return;
+    }
+
+    // Create a notification for each member
+    await this.prisma.notification.createMany({
+      data: members.map((member) => ({
+        userId: member.userId,
+        clubId,
+        message,
+        type,
+        isRead: false,
+      })),
+    });
+  }
+
+  async getMyNotifications(userId: string) {
+    const unreadCount = await this.prisma.notification.count({
+      where: {
+        userId,
+        isRead: false,
+      },
+    });
+
+    const notifications = await this.prisma.notification.findMany({
+      where: {
+        userId,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+      select: {
+        id: true,
+        message: true,
+        isRead: true,
+        type: true,
+        createdAt: true,
+        clubId: true,
+        club: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+    });
+
+    return {
+      unreadCount,
+      notifications,
+    };
+  }
+
+  async markNotificationAsRead(userId: string, notificationId: string) {
+    const notification = await this.prisma.notification.findUnique({
+      where: { id: notificationId },
+    });
+
+    if (!notification || notification.userId !== userId) {
+      throw new ForbiddenException('Notification not found or does not belong to user');
+    }
+
+    return this.prisma.notification.update({
+      where: { id: notificationId },
+      data: { isRead: true },
+      select: {
+        id: true,
+        message: true,
+        isRead: true,
+        type: true,
+        createdAt: true,
+        clubId: true,
       },
     });
   }
