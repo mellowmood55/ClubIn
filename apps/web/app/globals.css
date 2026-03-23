@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-background text-white antialiased;
+  background-image: radial-gradient(circle at 10% 10%, rgba(197, 160, 40, 0.2), transparent 32%),
+    radial-gradient(circle at 90% 5%, rgba(53, 66, 103, 0.3), transparent 36%),
+    linear-gradient(140deg, #1b2238 0%, #202947 50%, #171d30 100%);
+  min-height: 100vh;
+}
+
+.grid-mesh {
+  background-image: linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 30px 30px;
+}

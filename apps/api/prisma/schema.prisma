@@ -1,0 +1,234 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_DATABASE_URL")
+}
+
+enum AuthProvider {
+  GOOGLE
+  GITHUB
+  EMAIL
+  MICROSOFT
+}
+
+enum UserRole {
+  STUDENT
+  PATRON
+  ADMIN
+}
+
+enum ClubCategory {
+  ACADEMIC
+  SPORTS
+  ARTS
+  RELIGION
+  TECH
+}
+
+enum MembershipRole {
+  MEMBER
+  OFFICER
+}
+
+enum MembershipStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum ClubMemberRole {
+  MEMBER
+  SECRETARY
+  TREASURER
+  VICE_CHAIR
+  CHAIRPERSON
+}
+
+enum PaymentStatus {
+  PENDING
+  PENDING_VERIFICATION
+  PAID
+  COMPLETED
+  ATTENDED
+  FAILED
+}
+
+enum AttendanceStatus {
+  NOT_ATTEMPTED
+  FAILED
+  PRESENT
+}
+
+model User {
+  id             String         @id @default(uuid()) @db.Uuid
+  email          String         @unique
+  fullName       String?
+  image          String?
+  role           UserRole       @default(STUDENT)
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  authIdentities AuthIdentity[]
+  clubsCreated   Club[]
+  memberships    Membership[]
+  eventRsvps     EventRsvp[]
+  attendances    Attendance[]
+  feedbacks      Feedback[]
+
+  @@map("users")
+}
+
+model AuthIdentity {
+  id             String       @id @default(uuid()) @db.Uuid
+  userId         String       @db.Uuid
+  provider       AuthProvider
+  providerUserId String
+  passwordHash   String?
+  createdAt      DateTime     @default(now())
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+  @@map("auth_identities")
+}
+
+model Club {
+  id           String       @id @default(uuid()) @db.Uuid
+  slug         String       @unique
+  name         String
+  description  String?
+  category     ClubCategory
+  requirements String?
+  leaderboardLabel String   @default("Top Participants")
+  memberTerm   String       @default("Member")
+  pointsTerm   String       @default("Points")
+  secretaryRoleDescription String?
+  treasurerRoleDescription String?
+  createdById  String       @db.Uuid
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  createdBy    User         @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  memberships  Membership[]
+  events       Event[]
+  expenses     Expense[]
+
+  @@index([createdById])
+  @@map("clubs")
+}
+
+model Expense {
+  id          String   @id @default(uuid()) @db.Uuid
+  description String
+  amount      Float
+  date        DateTime @default(now())
+  clubId      String   @db.Uuid
+  club        Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@index([clubId])
+  @@index([date])
+  @@map("expenses")
+}
+
+model Event {
+  id          String   @id @default(uuid()) @db.Uuid
+  clubId      String   @db.Uuid
+  title       String
+  description String?
+  otpSecret   String   @default("")
+  isCheckInActive Boolean @default(false)
+  isOtpActive Boolean  @default(false)
+  registrationDeadline DateTime?
+  startsAt    DateTime
+  endsAt      DateTime?
+  location    String?
+  price       Decimal  @default(0.0) @db.Decimal(10, 2)
+  currency    String   @default("KES")
+  deletedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  club        Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  rsvps       EventRsvp[]
+  attendances Attendance[]
+  feedbacks    Feedback[]
+
+  @@index([clubId])
+  @@map("events")
+}
+
+model EventRsvp {
+  id                String        @id @default(uuid()) @db.Uuid
+  userId            String        @db.Uuid
+  eventId           String        @db.Uuid
+  paymentStatus     PaymentStatus @default(PENDING)
+  attendanceStatus  AttendanceStatus @default(NOT_ATTEMPTED)
+  amount            Decimal       @default(0.0) @db.Decimal(10, 2)
+  currency          String        @default("KES")
+  referenceCode     String?
+  checkoutRequestId String?       @unique
+  merchantRequestId String?
+  phoneNumber       String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event             Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventId])
+  @@index([eventId])
+  @@index([userId])
+  @@map("event_rsvps")
+}
+
+model Membership {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  clubId    String           @db.Uuid
+  role      MembershipRole   @default(MEMBER)
+  clubRole  ClubMemberRole   @default(MEMBER)
+  status    MembershipStatus @default(PENDING)
+  points    Int              @default(0)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  club      Club             @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clubId])
+  @@index([clubId])
+  @@index([userId])
+  @@map("memberships")
+}
+
+model Attendance {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  eventId   String   @db.Uuid
+  scannedAt DateTime @default(now())
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventId])
+  @@index([eventId])
+  @@index([userId])
+  @@map("attendances")
+}
+
+model Feedback {
+  id        String   @id @default(uuid()) @db.Uuid
+  eventId   String   @db.Uuid
+  userId    String   @db.Uuid
+  rating    Int
+  comment   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([eventId])
+  @@index([userId])
+  @@map("feedback")
+}
